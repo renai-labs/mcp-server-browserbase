@@ -73,6 +73,7 @@ export class Context {
               ? content
               : [{ type: "text", text: "Action completed successfully." }],
             isError: false,
+            ...(actionResult?._meta && { _meta: actionResult._meta }),
           };
         } else {
           return {

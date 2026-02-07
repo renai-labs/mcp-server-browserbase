@@ -15,7 +15,10 @@ export type ToolSchema<Input extends InputType> = {
 export type InputType = z.Schema;
 
 export type ToolActionResult =
-  | { content?: (ImageContent | TextContent)[] }
+  | {
+      content?: (ImageContent | TextContent)[];
+      _meta?: Record<string, unknown>;
+    }
   | undefined
   | void;
 

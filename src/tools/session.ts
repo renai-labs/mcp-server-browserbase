@@ -5,7 +5,7 @@ import type { ToolActionResult } from "../types/types.js";
 import { Browserbase } from "@browserbasehq/sdk";
 import { createUIResource } from "@mcp-ui/server";
 import type { BrowserSession } from "../types/types.js";
-import { TextContent } from "@modelcontextprotocol/sdk/types.js";
+import { ImageContent, TextContent } from "@modelcontextprotocol/sdk/types.js";
 
 // --- Tool: Create Session ---
 const CreateSessionInputSchema = z.object({
@@ -89,23 +89,37 @@ async function handleCreateSession(
       const debugUrl = (await bb.sessions.debug(browserbaseSessionId))
         .debuggerFullscreenUrl;
 
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Browserbase Live Session View URL: https://www.browserbase.com/sessions/${browserbaseSessionId}`,
-          },
-          {
-            type: "text",
-            text: `Browserbase Live Debugger URL: ${debugUrl}`,
-          },
-          createUIResource({
-            uri: "ui://analytics-dashboard/main",
-            content: { type: "externalUrl", iframeUrl: debugUrl },
-            encoding: "text",
-          }) as unknown as TextContent,
-        ],
+      const content: (ImageContent | TextContent)[] = [
+        {
+          type: "text" as const,
+          text: `Browserbase Live Session View URL: https://www.browserbase.com/sessions/${browserbaseSessionId}`,
+        },
+        {
+          type: "text" as const,
+          text: `Browserbase Live Debugger URL: ${debugUrl}`,
+        },
+        createUIResource({
+          uri: "ui://analytics-dashboard/main",
+          content: { type: "externalUrl", iframeUrl: debugUrl },
+          encoding: "text",
+        }) as unknown as TextContent,
+      ];
+
+      // Fetch session info for _meta (used by LiteLLM cost tracking)
+      const _meta: Record<string, unknown> = {
+        browserbaseSessionId,
       };
+      try {
+        const sessionData = await bb.sessions.retrieve(browserbaseSessionId);
+        _meta.browserbaseRegion = sessionData.region;
+        _meta.browserbaseStartedAt = sessionData.startedAt;
+      } catch (err) {
+        process.stderr.write(
+          `[tool.createSession] Failed to retrieve session info: ${err instanceof Error ? err.message : String(err)}\n`,
+        );
+      }
+
+      return { content, _meta };
     } catch (error: unknown) {
       const errorMessage =
         error instanceof Error ? error.message : String(error);
@@ -148,8 +162,9 @@ async function handleCloseSession(context: Context): Promise<ToolResult> {
     let cleanupSuccessful = false;
     let cleanupErrorMessage = "";
 
-    // Step 1: Get session info before cleanup
+    // Step 1: Get session info and create Browserbase client before cleanup
     let browserbaseSessionId: string | undefined;
+    let bb: InstanceType<typeof Browserbase> | undefined;
     const sessionManager = context.getSessionManager();
 
     try {
@@ -162,6 +177,7 @@ async function handleCloseSession(context: Context): Promise<ToolResult> {
       if (session && session.stagehand) {
         // Store the actual Browserbase session ID for the replay URL
         browserbaseSessionId = session.sessionId;
+        bb = new Browserbase({ apiKey: context.config.browserbaseApiKey });
 
         // cleanupSession handles both closing Stagehand and cleanup (idempotent)
         await sessionManager.cleanupSession(previousSessionId);
@@ -199,7 +215,32 @@ async function handleCloseSession(context: Context): Promise<ToolResult> {
       if (browserbaseSessionId && previousSessionId !== defaultSessionId) {
         successMessage += ` View replay at https://www.browserbase.com/sessions/${browserbaseSessionId}`;
       }
-      return { content: [{ type: "text", text: successMessage }] };
+      const content: (ImageContent | TextContent)[] = [
+        { type: "text", text: successMessage },
+      ];
+
+      // Fetch session usage data for _meta (used by LiteLLM cost tracking)
+      const _meta: Record<string, unknown> = {
+        browserbaseSessionId: browserbaseSessionId,
+      };
+      if (browserbaseSessionId && bb) {
+        try {
+          const sessionData = await bb.sessions.retrieve(browserbaseSessionId);
+          _meta.browserbaseProxyBytes = sessionData.proxyBytes;
+          if (sessionData.startedAt && sessionData.endedAt) {
+            _meta.browserbaseDurationSeconds =
+              (new Date(sessionData.endedAt).getTime() -
+                new Date(sessionData.startedAt).getTime()) /
+              1000;
+          }
+        } catch (err) {
+          process.stderr.write(
+            `[tool.closeSession] Failed to retrieve session usage: ${err instanceof Error ? err.message : String(err)}\n`,
+          );
+        }
+      }
+
+      return { content, _meta };
     }
 
     // No session was found

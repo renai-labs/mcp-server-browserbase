@@ -28,7 +28,10 @@ export type BrowserSession = {
 };
 
 export type ToolActionResult =
-  | { content?: (ImageContent | TextContent)[] }
+  | {
+      content?: (ImageContent | TextContent)[];
+      _meta?: Record<string, unknown>;
+    }
   | undefined
   | void;
 
