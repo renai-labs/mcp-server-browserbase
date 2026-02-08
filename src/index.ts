@@ -87,6 +87,12 @@ export const configSchema = z
       .describe(
         "API key for the custom model provider. Required when using a model other than the default gemini-2.0-flash",
       ),
+    modelBaseUrl: z
+      .string()
+      .optional()
+      .describe(
+        "Base URL for the model API (e.g., a LiteLLM proxy URL). When set, API requests will be sent to this URL instead of the default provider endpoint",
+      ),
     experimental: z
       .boolean()
       .optional()

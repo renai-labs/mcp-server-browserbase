@@ -99,6 +99,11 @@ export type Config = {
    */
   modelApiKey?: string;
   /**
+   * Base URL for the model API (e.g., a LiteLLM proxy URL)
+   * When set, API requests for the model will be sent to this URL instead of the default provider endpoint
+   */
+  modelBaseUrl?: string;
+  /**
    * Enable experimental features
    *
    * @default false

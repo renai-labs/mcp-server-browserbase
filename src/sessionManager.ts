@@ -27,14 +27,17 @@ export const createStagehandInstance = async (
     process.env.GEMINI_API_KEY ||
     process.env.GOOGLE_API_KEY;
 
+  const modelBaseUrl = config.modelBaseUrl;
+
   const stagehand = new Stagehand({
     env: "BROWSERBASE",
     apiKey,
     projectId,
-    model: modelApiKey
+    model: modelApiKey || modelBaseUrl
       ? {
           apiKey: modelApiKey,
           modelName: modelName,
+          ...(modelBaseUrl && { baseURL: modelBaseUrl }),
         }
       : modelName,
     ...(params.browserbaseSessionID && {
